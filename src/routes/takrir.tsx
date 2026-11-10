@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
 import { groupLabel } from "@/lib/groups";
 import { localIso } from "@/lib/utils";
-import { shiftTakrirDate } from "@/lib/takrir";
+import { shiftTakrirDate, takrirDayCounts } from "@/lib/takrir";
 
 export const Route = createFileRoute("/takrir")({
   head: () => ({ meta: [
@@ -26,8 +26,11 @@ function Takrir() {
   const [date, setDate] = useState(search.date ?? localIso());
   const [filter, setFilter] = useState<"all" | "verdi" | "vermedi">("all");
   const selectDate = (next: string) => { setDate(next); setFilter("all"); };
-  const session = takrirler.find((d) => d.date === date);
-  const verdiCount = students.filter((s) => session?.results[s.id] === true).length;
+  const day = takrirler.find((d) => d.date === date);
+  // A day may hold both groups' results; this view only sees the active group's students.
+  const session = day && students.some((s) => s.id in day.results) ? day : undefined;
+  const counts = takrirDayCounts(session, students.map((s) => s.id));
+  const verdiCount = counts.verdi;
   const visibleStudents = filter === "all" ? students : students.filter((s) => (session?.results[s.id] === true) === (filter === "verdi"));
 
   return <>

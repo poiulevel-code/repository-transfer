@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { isGroupId, replaceGroup, sliceGroup, type GroupId } from "./groups";
-import { createTakrirDay, setTakrir, type TakrirDay } from "./takrir";
+import { classOf, isGroupId, normalizeStudentForClass, replaceGroup, sliceGroup, type GroupId } from "./groups";
+import { createTakrirDay, removeStudentTakrir, removeTakrirForStudents, setTakrir, type TakrirDay } from "./takrir";
 import type { DevelopmentSummary } from "./development";
+import { registerRefs, syncAttachments, type FileRef } from "./attachments";
 
 export type Student = {
   id: string;
@@ -36,6 +37,8 @@ export type Tutanak = {
   docId?: string | undefined;
   /** Student portrait shown top-right of the tutanak. */
   studentPhotoId?: string | undefined;
+  /** Storage references for the ids above, keyed by attachment id. */
+  files?: Record<string, FileRef> | undefined;
 };
 
 export type AttendanceRow = {
@@ -132,24 +135,42 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [state, ready]);
 
+  // Upload attachments that exist only on this device (first run migrates old ones; later runs retry failures).
+  const tutanakKey = JSON.stringify(state.tutanaklar.map((t) => [t.id, t.photoId, t.docId, t.studentPhotoId, Object.keys(t.files ?? {})]));
+  useEffect(() => {
+    registerRefs(state.tutanaklar.flatMap((t) => Object.values(t.files ?? {})));
+    if (!ready) return;
+    void syncAttachments(state.tutanaklar, (tutanakId, ref) =>
+      setState((p) => ({ ...p, tutanaklar: p.tutanaklar.map((x) => (x.id === tutanakId ? { ...x, files: { ...x.files, [ref.id]: ref } } : x)) })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tutanakKey, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    const retry = () => setState((p) => ({ ...p }));
+    window.addEventListener("online", retry);
+    const t = window.setInterval(retry, 5 * 60_000);
+    return () => { window.removeEventListener("online", retry); window.clearInterval(t); };
+  }, [ready]);
+
   const store: Store = {
     ...view,
     takrirler: state.takrirler ?? [],
     addTakrirDay: (date) => setState((p) => ({ ...p, takrirler: createTakrirDay(p.takrirler ?? [], uid(), date, view.students.map((s) => s.id)) })),
     markTakrir: (date, studentId, verdi) => setState((p) => ({ ...p, takrirler: setTakrir(p.takrirler ?? [], date, studentId, verdi) })),
-    removeTakrirDay: (date) => setState((p) => ({ ...p, takrirler: (p.takrirler ?? []).filter((d) => d.date !== date) })),
+    removeTakrirDay: (date) => setState((p) => ({ ...p, takrirler: removeTakrirForStudents(p.takrirler ?? [], date, view.students.map((s) => s.id)) })),
     all: state,
     ready,
     group,
     setGroup,
-    addStudent: (s) => setState((p) => ({ ...p, students: [...p.students, { ...s, sinif: s.sinif ?? group, id: uid() }] })),
-    updateStudent: (id, s) => setState((p) => ({ ...p, students: p.students.map((x) => (x.id === id ? { ...x, ...s } : x)) })),
+    addStudent: (s) => setState((p) => ({ ...p, students: [...p.students, { ...normalizeStudentForClass(s, group), id: uid() }] })),
+    updateStudent: (id, s) => setState((p) => ({ ...p, students: p.students.map((x) => (x.id === id ? { ...normalizeStudentForClass({ ...x, ...s }, classOf(x, group)), id } : x)) })),
     removeStudent: (id) =>
       setState((p) => ({
         ...p,
         students: p.students.filter((x) => x.id !== id),
         tutanaklar: p.tutanaklar.filter((x) => x.studentId !== id),
         attendance: p.attendance.filter((x) => x.studentId !== id),
+        takrirler: removeStudentTakrir(p.takrirler ?? [], id),
       })),
     addTutanak: (t) => setState((p) => ({ ...p, tutanaklar: [...p.tutanaklar, { ...t, id: uid() }] })),
     removeTutanak: (id) => setState((p) => ({ ...p, tutanaklar: p.tutanaklar.filter((x) => x.id !== id) })),

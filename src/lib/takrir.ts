@@ -6,9 +6,43 @@ export type TakrirDay = {
   results: Record<string, boolean>;
 };
 
+/** Creates the day for these students; if another group already has a takrir that day, adds these students to it. */
 export function createTakrirDay(days: TakrirDay[], id: string, date: string, studentIds: string[]): TakrirDay[] {
-  if (days.some((d) => d.date === date)) return days;
-  return [...days, { id, date, results: Object.fromEntries(studentIds.map((s) => [s, false])) }];
+  const existing = days.find((d) => d.date === date);
+  if (!existing) return [...days, { id, date, results: Object.fromEntries(studentIds.map((s) => [s, false])) }];
+  const results = { ...existing.results };
+  for (const s of studentIds) if (!(s in results)) results[s] = false;
+  return days.map((d) => (d === existing ? { ...d, results } : d));
+}
+
+/** Removes only these students' (one group's) results for the day; the day disappears when no results remain. */
+export function removeTakrirForStudents(days: TakrirDay[], date: string, studentIds: string[]): TakrirDay[] {
+  const ids = new Set(studentIds);
+  return days.flatMap((d) => {
+    if (d.date !== date) return [d];
+    const results = Object.fromEntries(Object.entries(d.results).filter(([s]) => !ids.has(s)));
+    return Object.keys(results).length ? [{ ...d, results }] : [];
+  });
+}
+
+/** Drops a deleted student's results everywhere so no orphan records remain. */
+export function removeStudentTakrir(days: TakrirDay[], studentId: string): TakrirDay[] {
+  return days.flatMap((d) => {
+    if (!(studentId in d.results)) return [d];
+    const { [studentId]: _gone, ...results } = d.results;
+    return Object.keys(results).length ? [{ ...d, results }] : [];
+  });
+}
+
+/** Verdi/vermedi counts for one day, counting only the given (viewed group's) students listed that day. */
+export function takrirDayCounts(day: TakrirDay | undefined, studentIds: string[]): { verdi: number; vermedi: number } {
+  let verdi = 0, vermedi = 0;
+  if (!day) return { verdi, vermedi };
+  for (const s of studentIds) {
+    if (!(s in day.results)) continue;
+    if (day.results[s]) verdi++; else vermedi++;
+  }
+  return { verdi, vermedi };
 }
 
 export function setTakrir(days: TakrirDay[], date: string, studentId: string, verdi: boolean): TakrirDay[] {
