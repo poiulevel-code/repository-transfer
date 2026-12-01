@@ -1,12 +1,17 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Camera, FileText } from "./icons";
 import { getFile, getUploadStatus, subscribeUploads } from "@/lib/attachments";
+import { publicFileUrl } from "@/lib/attachments";
+import { useStore } from "@/lib/store";
 
 function useFileUrl(id?: string | undefined) {
+  const { all } = useStore();
+  const ref = id ? all.tutanaklar.find((t) => t.files?.[id])?.files?.[id] : undefined;
   const [file, setFile] = useState<{ url: string; type: string; name: string } | null>(null);
   useEffect(() => {
     setFile(null);
     if (!id) return;
+    if (ref) return;
     let url = "";
     let alive = true;
     getFile(id).then((f) => {
@@ -15,8 +20,8 @@ function useFileUrl(id?: string | undefined) {
       setFile({ url, type: f.type, name: f.name });
     }).catch(() => undefined);
     return () => { alive = false; if (url) URL.revokeObjectURL(url); };
-  }, [id]);
-  return file;
+  }, [id, ref]);
+  return ref ? { url: publicFileUrl(ref.storageName), type: ref.mime, name: ref.name } : file;
 }
 
 function One({ id, label, icon: Icon }: { id?: string | undefined; label: string; icon: typeof Camera }) {

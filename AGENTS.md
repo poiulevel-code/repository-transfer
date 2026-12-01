@@ -10,6 +10,8 @@
 <!-- LOVABLE:END -->
 
 ## Project rules
+- Tutanak attachments upload through the existing external data client; migration and retries stay in attachments/store, retain local copies on failure, and preserve original upload metadata without changing device exports.
+- Class normalization uses shared group helpers; Takrir deletions and totals use explicit viewed-student IDs to preserve the other class's records.
 - Takrir UI and its single PDF/print area live only on the Menu-linked Takrir route; date navigation and export ranges use pure takrir helpers and the existing store so saved sessions and profile counts stay intact.
 - Blank chart month/week selectors use the pure report calendar helpers; weeks retain Monday–Sunday boundaries and period titles are shared by screen and exports to keep dates consistent.
 - Both tutanak AI functions resolve categories through the pure shared helper, preserving manually typed categories over model suggestions so both creation forms follow the same rule.

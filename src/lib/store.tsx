@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { classOf, isGroupId, normalizeStudentForClass, replaceGroup, sliceGroup, type GroupId } from "./groups";
 import { createTakrirDay, removeStudentTakrir, removeTakrirForStudents, setTakrir, type TakrirDay } from "./takrir";
 import type { DevelopmentSummary } from "./development";
-import { registerRefs, syncAttachments, type FileRef } from "./attachments";
+import { MIGRATED_KEY, migrateAttachments, registerRefs, syncAttachments, type FileRef } from "./attachments";
 
 export type Student = {
   id: string;
@@ -111,6 +111,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ students: [], tutanaklar: [], attendance: [] });
   const [ready, setReady] = useState(false);
   const [group, setGroupState] = useState<GroupId>("ihzari");
+  const [attachmentRetry, setAttachmentRetry] = useState(0);
 
   useEffect(() => {
     setState(load());
@@ -136,17 +137,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [state, ready]);
 
   // Upload attachments that exist only on this device (first run migrates old ones; later runs retry failures).
-  const tutanakKey = JSON.stringify(state.tutanaklar.map((t) => [t.id, t.photoId, t.docId, t.studentPhotoId, Object.keys(t.files ?? {})]));
   useEffect(() => {
     registerRefs(state.tutanaklar.flatMap((t) => Object.values(t.files ?? {})));
     if (!ready) return;
-    void syncAttachments(state.tutanaklar, (tutanakId, ref) =>
-      setState((p) => ({ ...p, tutanaklar: p.tutanaklar.map((x) => (x.id === tutanakId ? { ...x, files: { ...x.files, [ref.id]: ref } } : x)) })));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tutanakKey, ready]);
+    const sync = localStorage.getItem(MIGRATED_KEY) === "1" ? syncAttachments : migrateAttachments;
+    void sync(state.tutanaklar, (tutanakId, ref) =>
+      setState((p) => ({ ...p, tutanaklar: p.tutanaklar.map((x) => (x.id === tutanakId && [x.photoId, x.docId, x.studentPhotoId].includes(ref.id) && !x.files?.[ref.id] ? { ...x, files: { ...x.files, [ref.id]: ref } } : x)) })));
+  }, [state.tutanaklar, ready, attachmentRetry]);
   useEffect(() => {
     if (!ready) return;
-    const retry = () => setState((p) => ({ ...p }));
+    const retry = () => setAttachmentRetry((n) => n + 1);
     window.addEventListener("online", retry);
     const t = window.setInterval(retry, 5 * 60_000);
     return () => { window.removeEventListener("online", retry); window.clearInterval(t); };

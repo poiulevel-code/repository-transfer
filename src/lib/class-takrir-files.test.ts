@@ -8,17 +8,17 @@ describe("takrir per group", () => {
 
   it("second group can add its students to the same day", () => {
     expect(days).toHaveLength(1);
-    expect(Object.keys(days[0]!.results).sort()).toEqual(["a1", "a2", "b1"]);
+    expect(Object.keys(days[0]?.results ?? {}).sort()).toEqual(["a1", "a2", "b1"]);
   });
 
   it("deleting one group's day keeps the other group's records", () => {
     const left = removeTakrirForStudents(days, "2026-11-10", ["a1", "a2"]);
-    expect(left[0]!.results).toEqual({ b1: false });
+    expect(left[0]?.results).toEqual({ b1: false });
   });
 
   it("deleting a student removes their takrir results", () => {
     const left = removeStudentTakrir(days, "a1");
-    expect("a1" in left[0]!.results).toBe(false);
+    expect(left[0]?.results).toEqual({ a2: false, b1: false });
   });
 
   it("counts only the viewed group's students", () => {

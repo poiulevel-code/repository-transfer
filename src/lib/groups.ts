@@ -18,7 +18,7 @@ export const CLASS_STUDENT_GROUPS: Record<GroupId, readonly string[]> = {
 };
 export const studentGroupsFor = (g: GroupId) => CLASS_STUDENT_GROUPS[g];
 /** Keeps the group if it belongs to the class, otherwise resets to the class's first choice. */
-export const groupForClass = (value: string, g: GroupId) => (CLASS_STUDENT_GROUPS[g].includes(value) ? value : CLASS_STUDENT_GROUPS[g][0]!);
+export const groupForClass = (value: string, g: GroupId) => (CLASS_STUDENT_GROUPS[g].includes(value) ? value : g === "ibtidai" ? "Hazırlık" : "İhzari");
 
 export const groupLabel = (g: GroupId) => GROUPS.find((x) => x.id === g)?.label ?? "İhzari";
 

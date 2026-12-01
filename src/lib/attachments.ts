@@ -3,7 +3,7 @@
 const DB = "kuran-kursu-files";
 const STORE = "files";
 
-export type StoredFile = { name: string; type: string; blob: Blob };
+export type StoredFile = { name: string; type: string; blob: Blob; source?: { name: string; type: string; blob: Blob } };
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -41,10 +41,12 @@ export async function prepareFile(file: File): Promise<StoredFile> {
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bmp.width * scale);
     canvas.height = Math.round(bmp.height * scale);
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas unavailable");
+    context.drawImage(bmp, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.8));
     if (!blob) throw new Error("toBlob failed");
-    return { name: file.name.replace(/\.\w+$/, "") + ".jpg", type: "image/jpeg", blob };
+    return { name: file.name.replace(/\.\w+$/, "") + ".jpg", type: "image/jpeg", blob, source: { name: file.name, type: file.type, blob: file } };
   } catch {
     return { name: file.name, type: file.type, blob: file };
   }
@@ -100,6 +102,7 @@ export function registerRefs(refs: FileRef[]) {
   remote.clear();
   for (const r of refs) remote.set(r.id, r);
 }
+export const getFileRef = (id: string) => remote.get(id);
 
 /** Local copy first, then the uploaded copy. */
 export async function getFileAny(id: string): Promise<StoredFile | undefined> {
@@ -124,29 +127,34 @@ const setStatus = (id: string, s: UploadStatus | null) => {
 export const getUploadStatus = (id: string) => status.get(id);
 export const subscribeUploads = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
-const inFlight = new Set<string>();
+const inFlight = new Map<string, Promise<FileRef | null>>();
 
 /** Uploads one locally stored file. Returns the reference, or null on failure (local copy is never removed). */
-export async function uploadLocalFile(id: string): Promise<FileRef | null> {
-  if (inFlight.has(id)) return null;
+export function uploadLocalFile(id: string): Promise<FileRef | null> {
+  const existing = inFlight.get(id);
+  if (existing) return existing;
+  const task = performUpload(id).finally(() => { inFlight.delete(id); });
+  inFlight.set(id, task);
+  return task;
+}
+
+async function performUpload(id: string): Promise<FileRef | null> {
   const f = await getLocal(id).catch(() => undefined);
   if (!f) return null;
-  inFlight.add(id);
   setStatus(id, "uploading");
   try {
     const { dataSupabase } = await import("@/integrations/data-supabase/client");
     const storageName = newStorageName();
-    const mime = f.type || f.blob.type || "application/octet-stream";
-    const { error } = await dataSupabase.storage.from(BUCKET).upload(storageName, f.blob, { contentType: mime, upsert: false });
+    const source = f.source ?? f;
+    const mime = source.type || source.blob.type || "application/octet-stream";
+    const { error } = await dataSupabase.storage.from(BUCKET).upload(storageName, source.blob, { contentType: mime, upsert: false });
     if (error) throw error;
     setStatus(id, null);
-    return { id, storageName, name: f.name, mime, size: f.blob.size };
+    return { id, storageName, name: source.name, mime, size: source.blob.size };
   } catch (e) {
     console.warn("Dosya yüklenemedi, daha sonra tekrar denenecek", e);
     setStatus(id, "error");
     return null;
-  } finally {
-    inFlight.delete(id);
   }
 }
 
@@ -154,7 +162,7 @@ type WithFiles = { id: string; photoId?: string | undefined; docId?: string | un
 
 /** Attachment ids of a tutanak that have no storage reference yet. */
 export function pendingFileIds(t: WithFiles): string[] {
-  return [t.photoId, t.docId, t.studentPhotoId].filter((x): x is string => Boolean(x) && !t.files?.[x as string]);
+  return [...new Set([t.photoId, t.docId, t.studentPhotoId].filter((x): x is string => typeof x === "string" && Boolean(x) && !t.files?.[x]))];
 }
 
 export const MIGRATED_KEY = "kuran-kursu-files-migrated-v1";
@@ -170,5 +178,13 @@ export async function syncAttachments(tutanaklar: WithFiles[], save: (tutanakId:
       if (ref) save(t.id, ref); else failed = true;
     }
   }
-  if (!failed) try { localStorage.setItem(MIGRATED_KEY, "1"); } catch { /* ignore */ }
+  return !failed;
+}
+
+/** Completed migration is skipped on later starts; failed files remain eligible for retry. */
+export async function migrateAttachments(tutanaklar: WithFiles[], save: (tutanakId: string, ref: FileRef) => void) {
+  if (localStorage.getItem(MIGRATED_KEY) === "1") return;
+  if (await syncAttachments(tutanaklar, save)) {
+    try { localStorage.setItem(MIGRATED_KEY, "1"); } catch { /* keep local data */ }
+  }
 }
