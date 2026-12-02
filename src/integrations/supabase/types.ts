@@ -16,17 +16,18 @@ export type Database = {
     Tables: {
       app_data: {
         Row: {
-          data: Json
+          data: NonNullable<Json>
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          data?: Json
+          data?: NonNullable<Json>
           updated_at?: string
           user_id: string
         }
         Update: {
-          data?: Json
+          data?: NonNullable<Json>
           updated_at?: string
           user_id?: string
         }
@@ -34,26 +35,27 @@ export type Database = {
       }
       report_subscriptions: {
         Row: {
-          attendance: Json
+          attendance: NonNullable<Json>
           daily_recipients: string[] | null
           recipients: string[]
-          students: Json
+          students: NonNullable<Json>
           sync_key: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          attendance?: Json
+          attendance?: NonNullable<Json>
           daily_recipients?: string[] | null
           recipients?: string[]
-          students?: Json
+          students?: NonNullable<Json>
           sync_key: string
           updated_at?: string
         }
         Update: {
-          attendance?: Json
+          attendance?: NonNullable<Json>
           daily_recipients?: string[] | null
           recipients?: string[]
-          students?: Json
+          students?: NonNullable<Json>
           sync_key?: string
           updated_at?: string
         }
@@ -61,17 +63,18 @@ export type Database = {
       }
       shared_data: {
         Row: {
-          data: Json
+          data: NonNullable<Json>
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          data?: Json
+          data?: NonNullable<Json>
           id: string
           updated_at?: string
         }
         Update: {
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           updated_at?: string
         }
