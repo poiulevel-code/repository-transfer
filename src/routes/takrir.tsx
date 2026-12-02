@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ArrowLeft, Calendar, CalendarCheck, Check, Plus, Trash2 } from "@/components/app/icons";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useStore } from "@/lib/store";
 import { groupLabel } from "@/lib/groups";
 import { localIso } from "@/lib/utils";
@@ -21,10 +22,12 @@ export const Route = createFileRoute("/takrir")({
 });
 
 function Takrir() {
-  const { students, takrirler, addTakrirDay, markTakrir, removeTakrirDay, group } = useStore();
+  const { students, takrirler, addTakrirDay, saveTakrirTopic, markTakrir, removeTakrirDay, group } = useStore();
   const search = Route.useSearch();
   const [date, setDate] = useState(search.date ?? localIso());
   const [filter, setFilter] = useState<"all" | "verdi" | "vermedi">("all");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftKey = `${group}-${date}`;
   const selectDate = (next: string) => { setDate(next); setFilter("all"); };
   const day = takrirler.find((d) => d.date === date);
   // A day may hold both groups' results; this view only sees the active group's students.
@@ -53,8 +56,18 @@ function Takrir() {
       </div>
       <div className="mt-3 flex justify-end">
       {session ? <Button variant="outline" size="icon" aria-label="Takriri sil" title="Takriri sil" className="h-11 w-11 shrink-0 text-destructive" onClick={() => { if (confirm("Bu günün takririni silmek istiyor musunuz?")) removeTakrirDay(date); }}><Trash2 /></Button>
-        : <Button className="h-11 shrink-0 gap-1.5 px-3 text-xs" disabled={!students.length} onClick={() => addTakrirDay(date)}><Plus className="h-4 w-4" />Takrir Oluştur</Button>}
+        : <Button className="h-11 shrink-0 gap-1.5 px-3 text-xs" disabled={!students.length} onClick={() => {
+          addTakrirDay(date, drafts[draftKey]);
+          setDrafts((current) => { const next = { ...current }; delete next[draftKey]; return next; });
+        }}><Plus className="h-4 w-4" />Takrir Oluştur</Button>}
       </div>
+    </div>
+    <div className="mt-4">
+      <label className="block text-xs font-medium text-muted-foreground" htmlFor="takrir-topic">Takrir konusu</label>
+      <Input id="takrir-topic" className="mt-2 h-11" value={session ? session.topics?.[group] ?? "" : drafts[draftKey] ?? ""} onChange={(e) => {
+        if (session) saveTakrirTopic(date, e.target.value);
+        else setDrafts((current) => ({ ...current, [draftKey]: e.target.value }));
+      }} />
     </div>
     {!students.length || !session ? <div className="flex flex-col items-center gap-3 py-12 text-muted-foreground">
         <CalendarCheck className="h-9 w-9 text-primary/60" strokeWidth={1.5} />

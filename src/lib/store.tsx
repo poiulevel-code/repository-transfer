@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { classOf, isGroupId, normalizeStudentForClass, replaceGroup, sliceGroup, type GroupId } from "./groups";
-import { createTakrirDay, removeStudentTakrir, removeTakrirForStudents, setTakrir, type TakrirDay } from "./takrir";
+import { createTakrirDay, removeStudentTakrir, removeTakrirForStudents, setTakrir, setTakrirTopic, type TakrirDay } from "./takrir";
 import type { DevelopmentSummary } from "./development";
 import { MIGRATED_KEY, migrateAttachments, registerRefs, syncAttachments, type FileRef } from "./attachments";
 
@@ -80,7 +80,8 @@ type Store = {
   group: GroupId;
   setGroup: (g: GroupId) => void;
   takrirler: TakrirDay[];
-  addTakrirDay: (date: string) => void;
+  addTakrirDay: (date: string, topic?: string) => void;
+  saveTakrirTopic: (date: string, topic: string) => void;
   markTakrir: (date: string, studentId: string, verdi: boolean) => void;
   removeTakrirDay: (date: string) => void;
 };
@@ -155,9 +156,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const store: Store = {
     ...view,
     takrirler: state.takrirler ?? [],
-    addTakrirDay: (date) => setState((p) => ({ ...p, takrirler: createTakrirDay(p.takrirler ?? [], uid(), date, view.students.map((s) => s.id)) })),
+    addTakrirDay: (date, topic) => setState((p) => {
+      const days = createTakrirDay(p.takrirler ?? [], uid(), date, view.students.map((s) => s.id));
+      return { ...p, takrirler: topic === undefined ? days : setTakrirTopic(days, date, group, topic) };
+    }),
+    saveTakrirTopic: (date, topic) => setState((p) => ({ ...p, takrirler: setTakrirTopic(p.takrirler ?? [], date, group, topic) })),
     markTakrir: (date, studentId, verdi) => setState((p) => ({ ...p, takrirler: setTakrir(p.takrirler ?? [], date, studentId, verdi) })),
-    removeTakrirDay: (date) => setState((p) => ({ ...p, takrirler: removeTakrirForStudents(p.takrirler ?? [], date, view.students.map((s) => s.id)) })),
+    removeTakrirDay: (date) => setState((p) => ({ ...p, takrirler: removeTakrirForStudents(p.takrirler ?? [], date, view.students.map((s) => s.id), group) })),
     all: state,
     ready,
     group,

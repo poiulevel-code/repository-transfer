@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Project rules
+- Optional Takrir topics are class-keyed inside each existing day record and saved through the store, so shared sync and per-student results remain unchanged.
 - Tutanak attachments upload through the existing external data client; migration and retries stay in attachments/store, retain local copies on failure, and preserve original upload metadata without changing device exports.
 - Class normalization uses shared group helpers; Takrir deletions and totals use explicit viewed-student IDs to preserve the other class's records.
 - Takrir UI and its single PDF/print area live only on the Menu-linked Takrir route; date navigation and export ranges use pure takrir helpers and the existing store so saved sessions and profile counts stay intact.

@@ -24,6 +24,40 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("store class isolation and attachment retries", () => {
+  it("saves topics with the same day's results and restores each class after reopening", () => {
+    const mounted = render(<StoreProvider><Capture /></StoreProvider>);
+    act(() => current().saveTakrirTopic("2026-11-10", "Fıkıh"));
+    act(() => current().setGroup("ihzari"));
+    expect(current().takrirler[0]?.topics?.ihzari).toBeUndefined();
+    act(() => current().saveTakrirTopic("2026-11-10", "Akaid"));
+    expect(current().all.takrirler?.[0]).toMatchObject({ results: { a: true, b: false }, topics: { ibtidai: "Fıkıh", ihzari: "Akaid" } });
+    mounted.unmount();
+    render(<StoreProvider><Capture /></StoreProvider>);
+    expect(current().takrirler[0]?.topics?.[current().group]).toBe("Akaid");
+    act(() => current().setGroup("ibtidai"));
+    expect(current().takrirler[0]?.topics?.[current().group]).toBe("Fıkıh");
+  });
+  it("keeps topics separated by date and supports empty topics and legacy days", () => {
+    render(<StoreProvider><Capture /></StoreProvider>);
+    expect(current().takrirler[0]?.topics?.ibtidai ?? "").toBe("");
+    act(() => current().addTakrirDay("2026-11-11", "Hadis"));
+    act(() => current().saveTakrirTopic("2026-11-10", ""));
+    expect(current().takrirler.find((d) => d.date === "2026-11-10")?.topics?.ibtidai).toBe("");
+    expect(current().takrirler.find((d) => d.date === "2026-11-11")?.topics?.ibtidai).toBe("Hadis");
+    act(() => current().addTakrirDay("2026-11-12"));
+    expect(current().takrirler.find((d) => d.date === "2026-11-12")).toMatchObject({ results: { a: false } });
+  });
+  it("removes only the deleted class's topic and keeps the other class's topic and results", () => {
+    render(<StoreProvider><Capture /></StoreProvider>);
+    act(() => current().saveTakrirTopic("2026-11-10", "Fıkıh"));
+    act(() => current().setGroup("ihzari"));
+    act(() => current().saveTakrirTopic("2026-11-10", "Akaid"));
+    act(() => current().setGroup("ibtidai"));
+    act(() => current().removeTakrirDay("2026-11-10"));
+    expect(current().takrirler[0]).toEqual({ id: "day", date: "2026-11-10", results: { b: false }, topics: { ihzari: "Akaid" } });
+    act(() => current().addTakrirDay("2026-11-10"));
+    expect(current().takrirler[0]?.topics?.ibtidai).toBeUndefined();
+  });
   it("deleting the viewed class's day preserves the other class's results", () => {
     render(<StoreProvider><Capture /></StoreProvider>);
     act(() => current().removeTakrirDay("2026-11-10"));

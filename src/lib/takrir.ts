@@ -1,9 +1,13 @@
+import type { GroupId } from "./groups";
+
 /** A takrir session the teacher creates on a day when takrir happens; not every day has one. */
 export type TakrirDay = {
   id: string;
   date: string;
   /** studentId -> gave takrir? Students present at creation start as "vermedi". */
   results: Record<string, boolean>;
+  /** Optional topic per class, stored beside the day's shared student results. */
+  topics?: Partial<Record<GroupId, string>>;
 };
 
 /** Creates the day for these students; if another group already has a takrir that day, adds these students to it. */
@@ -16,12 +20,14 @@ export function createTakrirDay(days: TakrirDay[], id: string, date: string, stu
 }
 
 /** Removes only these students' (one group's) results for the day; the day disappears when no results remain. */
-export function removeTakrirForStudents(days: TakrirDay[], date: string, studentIds: string[]): TakrirDay[] {
+export function removeTakrirForStudents(days: TakrirDay[], date: string, studentIds: string[], group?: GroupId): TakrirDay[] {
   const ids = new Set(studentIds);
   return days.flatMap((d) => {
     if (d.date !== date) return [d];
     const results = Object.fromEntries(Object.entries(d.results).filter(([s]) => !ids.has(s)));
-    return Object.keys(results).length ? [{ ...d, results }] : [];
+    const topics = { ...d.topics };
+    if (group) delete topics[group];
+    return Object.keys(results).length ? [{ ...d, results, ...(d.topics ? { topics } : {}) }] : [];
   });
 }
 
@@ -47,6 +53,11 @@ export function takrirDayCounts(day: TakrirDay | undefined, studentIds: string[]
 
 export function setTakrir(days: TakrirDay[], date: string, studentId: string, verdi: boolean): TakrirDay[] {
   return days.map((d) => (d.date === date ? { ...d, results: { ...d.results, [studentId]: verdi } } : d));
+}
+
+/** Updates only this class's topic, without changing results or another date/class. */
+export function setTakrirTopic(days: TakrirDay[], date: string, group: GroupId, topic: string): TakrirDay[] {
+  return days.map((d) => d.date === date ? { ...d, topics: { ...d.topics, [group]: topic } } : d);
 }
 
 /** Counts only takrir days where the student is listed, so days without takrir never count. */
