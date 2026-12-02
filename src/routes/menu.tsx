@@ -9,6 +9,7 @@ import { StudentForm, emptyStudent } from "@/components/app/StudentForm";
 import { useStore, type State } from "@/lib/store";
 import { exportFiles, importFiles } from "@/lib/attachments";
 import { groupLabel } from "@/lib/groups";
+import { PushNotifications } from "@/components/app/PushNotifications";
 
 // Heavy sheets load only when opened, so the Menu page opens instantly.
 const EmailReports = lazy(() => import("@/components/app/EmailReports").then((m) => ({ default: m.EmailReports })));
@@ -84,6 +85,7 @@ function Menu() {
         ))}
       </div>
       <div className="mt-5 space-y-3">
+        <PushNotifications />
         <button onClick={() => setAddOpen(true)} className={`${btn} border-primary bg-primary text-primary-foreground`}><UserPlus className="h-5 w-5" /> Talebe Ekle</button>
         <Sheet open={addOpen} onClose={() => setAddOpen(false)} title={`Yeni Talebe · ${groupLabel(group)}`}>
           <StudentForm initial={emptyStudent} onSubmit={(s) => { addStudent(s); setAddOpen(false); setMsg(`${s.name} eklendi.`); }} />

@@ -1,4 +1,5 @@
 # Tasks
+- [x] Add only Menü web-push opt-in and a push-only worker; 152 tests pass, build OK; real worker registration and simulated subscription/save, retry/error/permission states verified on mobile and desktop (live push delivery not tested).
 - [x] Add only the optional, day/class-specific Takrir topic field; 142 tests pass, build OK, real shared saves/reopening and class isolation verified; temporary test records removed.
 - [x] Verify only tutanak storage, class/group consistency, and class-scoped Takrir fixes; all 139 tests pass, build OK, real upload/public image and class-scoped deletion verified; excluded services and design untouched.
 - [ ] Restore İbtidai/İhzari header switching and the four requested student group choices; verify group isolation and forms.
