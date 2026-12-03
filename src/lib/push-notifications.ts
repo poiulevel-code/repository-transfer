@@ -9,6 +9,22 @@ export function base64UrlToUint8Array(value: string): Uint8Array<ArrayBuffer> {
 }
 
 // Push-only worker: no page caching, installability, or automatic registration.
+export async function getPushNotificationStatus(): Promise<string> {
+  try {
+    if (!("Notification" in window)) return "Bildirimler kapalı";
+    if (Notification.permission === "denied") return "İzin verilmedi";
+    if (Notification.permission !== "granted" || !("serviceWorker" in navigator)) {
+      return "Bildirimler kapalı";
+    }
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    return subscription ? "Bildirimler açık" : "Bildirimler kapalı";
+  } catch (error) {
+    console.warn(error);
+    return "Bildirimler kapalı";
+  }
+}
+
 export async function enablePushNotifications(): Promise<string> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
     return "Bu telefon bildirimi desteklemiyor";
