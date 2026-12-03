@@ -121,9 +121,55 @@ describe("external shared data sync", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(mocks.rpc).toHaveBeenCalledWith("shared_save", { p_data: changed, p_pin: null });
     expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(calls("shared_get")).toHaveLength(2);
+    expect(mocks.replaceAll).toHaveBeenLastCalledWith(changed);
     mocks.rpc.mockResolvedValue({ data: "v2", error: null });
     window.dispatchEvent(new Event("focus")); await flush();
-    expect(calls("shared_get")).toHaveLength(1);
+    expect(calls("shared_get")).toHaveLength(2);
+  });
+
+  it("preserves device A's attendance mark when stale device B saves another change", async () => {
+    const initial = toSnapshot({ students: [{ id: "a", name: "Original" }], attendance: [{ id: "day-a", studentId: "a", date: "2026-12-03", vakitler: [], ders: false }] });
+    let shared = initial;
+    mocks.rpc.mockImplementation(async (name, args) => {
+      if (name === "shared_get") return { data: { data: shared, updated_at: "v1" }, error: null };
+      if (name === "shared_save") { shared = args.p_data; return { data: "v2", error: null }; }
+      return { data: "v1", error: null };
+    });
+    const view = mount(); await flush();
+    // A saves the mark after B has loaded the old snapshot.
+    shared = toSnapshot({ ...initial, attendance: [{ id: "day-a", studentId: "a", date: "2026-12-03", vakitler: ["sabah"], ders: false }] });
+    mocks.store.all = toSnapshot({ ...initial, students: [{ id: "a", name: "B's edit" }] });
+    view.rerender(<CloudSyncProvider><span /></CloudSyncProvider>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+    expect(shared.attendance).toEqual([{ id: "day-a", studentId: "a", date: "2026-12-03", vakitler: ["sabah"], ders: false }]);
+    expect(shared.students).toEqual([{ id: "a", name: "B's edit" }]);
+    expect(mocks.replaceAll).toHaveBeenLastCalledWith(shared);
+  });
+
+  it("never saves or clears local changes when the pre-save fetch fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const view = mount(); await flush(); mocks.replaceAll.mockClear();
+    mocks.store.all = toSnapshot({ students: [{ id: "remote", name: "Unsaved" }] });
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "offline" } });
+    view.rerender(<CloudSyncProvider><span /></CloudSyncProvider>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+    expect(calls("shared_save")).toHaveLength(0);
+    expect(mocks.replaceAll).not.toHaveBeenCalled();
+    expect(mocks.store.all.students).toEqual([{ id: "remote", name: "Unsaved" }]);
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it("fetches again before a first-join save and retains newer remote records", async () => {
+    mocks.store.all = toSnapshot({ students: [{ id: "local" }] });
+    let gets = 0;
+    const newer = toSnapshot({ students: [...remote.students, { id: "newer" }] });
+    mocks.rpc.mockImplementation(async (name) => ({ data: name === "shared_get" ? { data: ++gets === 1 ? remote : newer, updated_at: "v1" } : "v2", error: null }));
+    mount(); await flush();
+    expect(calls("shared_get")).toHaveLength(2);
+    const merged = toSnapshot({ students: [...newer.students, { id: "local" }] });
+    expect(mocks.rpc).toHaveBeenCalledWith("shared_save", { p_data: merged, p_pin: null });
+    expect(mocks.replaceAll).toHaveBeenLastCalledWith(merged);
   });
 
   it("does not replace local data or mark joined when the initial RPC fails", async () => {

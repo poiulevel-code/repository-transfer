@@ -4,6 +4,10 @@ import { useStore, type State } from "./store";
 import { isEmptySnapshot, mergeSnapshots, sameSnapshot, toSnapshot, type Snapshot } from "./cloud-data";
 
 const SYNCED_FLAG = "shared-data-joined-v2";
+const LAST_KNOWN_KEY = "shared-data-last-known-v1";
+// The existing store intentionally holds only records. Keep sync metadata here,
+// including tombstones, so it survives reopening without changing that store.
+const recordsOnly = ({ deletedIds: _deletedIds, ...records }: Snapshot): Snapshot => records;
 
 const load = async (): Promise<{ snapshot: Snapshot; updatedAt: string } | null> => {
   const { data, error } = await dataSupabase.rpc("shared_get", { p_pin: null });
@@ -18,8 +22,7 @@ const load = async (): Promise<{ snapshot: Snapshot; updatedAt: string } | null>
 
 /**
  * Keeps every device on one shared copy of the data, no sign-in needed.
- * First visit merges this device's records in; after that the shared copy wins
- * and local changes are pushed a moment after they happen.
+ * Each save merges remote changes with edits since this device's last known copy.
  */
 export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const { all, replaceAll, ready } = useStore();
@@ -28,24 +31,48 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const updatedAt = useRef<string | null>(null);
   const started = useRef(false);
   const pending = useRef(false);
+  const saving = useRef(false);
+  const current = useRef(snapshot);
+  current.current = snapshot;
   const channel = useRef<ReturnType<typeof dataSupabase.channel> | null>(null);
-  const save = useCallback(async (data: Snapshot) => {
-    const { data: version, error } = await dataSupabase.rpc("shared_save", { p_data: data, p_pin: null });
-    if (error) throw error;
-    if (typeof version !== "string") throw new Error("Invalid shared save version");
-    updatedAt.current = version;
-    void channel.current?.send({ type: "broadcast", event: "changed", payload: {} })
-      .then((status) => { if (status !== "ok") console.warn("Paylaşılan veri bildirimi gönderilemedi", status); })
-      .catch((e) => console.warn("Paylaşılan veri bildirimi gönderilemedi", e));
-  }, []);
 
   const apply = useCallback(
-    (s: Snapshot) => {
-      last.current = s;
+    (s: Snapshot, accepted = s) => {
+      last.current = accepted;
+      try { localStorage.setItem(LAST_KNOWN_KEY, JSON.stringify(accepted)); }
+      catch (e) { console.warn("Paylaşılan veri geçmişi kaydedilemedi", e); }
+      current.current = recordsOnly(s);
       replaceAll(s as unknown as State);
     },
     [replaceAll],
   );
+
+  const save = useCallback(async (known: Snapshot | null = last.current) => {
+    if (saving.current) return;
+    saving.current = true;
+    pending.current = true;
+    try {
+      // A failed fetch aborts the save: never write a stale whole-device copy.
+      const res = await load();
+      const local = current.current;
+      const merged = mergeSnapshots(res?.snapshot ?? toSnapshot(null), local, known);
+      const { data: version, error } = await dataSupabase.rpc("shared_save", { p_data: merged, p_pin: null });
+      if (error) throw error;
+      if (typeof version !== "string") throw new Error("Invalid shared save version");
+      updatedAt.current = version;
+      // Edits made while the RPC was running remain pending, rather than being
+      // overwritten by its response. They use the saved result as their baseline.
+      const next = sameSnapshot(current.current, local)
+        ? merged : mergeSnapshots(merged, current.current, local);
+      apply(next, merged);
+      void channel.current?.send({ type: "broadcast", event: "changed", payload: {} })
+        .then((status) => { if (status !== "ok") console.warn("Paylaşılan veri bildirimi gönderilemedi", status); })
+        .catch((e) => console.warn("Paylaşılan veri bildirimi gönderilemedi", e));
+    } finally {
+      saving.current = false;
+      pending.current = false;
+    }
+  }, [apply]);
 
   const pull = useCallback(async (checkVersion = false) => {
     if (pending.current) return;
@@ -71,18 +98,25 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     started.current = true;
     (async () => {
       try {
+        const cached = localStorage.getItem(LAST_KNOWN_KEY);
+        if (cached) {
+          try { last.current = toSnapshot(JSON.parse(cached)); }
+          catch (e) { console.warn("Paylaşılan veri geçmişi okunamadı", e); }
+        }
         const res = await load();
-        const local = toSnapshot(all);
+        const local = current.current;
         const joined = localStorage.getItem(SYNCED_FLAG) === "1";
         if (!res) {
-          last.current = local;
-          if (!isEmptySnapshot(local)) await save(local);
+          if (!isEmptySnapshot(local) || last.current?.deletedIds) await save(last.current ?? toSnapshot(null));
+          else last.current = local;
         } else {
           const remote = res.snapshot;
           updatedAt.current = res.updatedAt;
-          const next = joined || isEmptySnapshot(local) ? remote : mergeSnapshots(remote, local);
-          apply(next);
-          if (!sameSnapshot(next, remote)) await save(next);
+          const known = last.current;
+          const next = joined && !known ? remote
+            : mergeSnapshots(remote, local, known ?? toSnapshot(null));
+          if (!sameSnapshot(next, remote)) await save(known ?? toSnapshot(null));
+          else apply(remote);
         }
         localStorage.setItem(SYNCED_FLAG, "1");
       } catch (e) {
@@ -94,16 +128,15 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
 
   // Push local changes shortly after they happen.
   useEffect(() => {
-    if (!ready || !last.current || sameSnapshot(snapshot, last.current)) return;
+    if (!ready || !last.current || sameSnapshot(snapshot, recordsOnly(last.current))) return;
     pending.current = true;
     const t = setTimeout(async () => {
       try {
-        await save(snapshot);
-        last.current = snapshot;
+        await save();
       } catch (e) {
         console.warn("Paylaşılan veriler kaydedilemedi", e);
       } finally {
-        pending.current = false;
+        pending.current = saving.current || (!!last.current && !sameSnapshot(current.current, recordsOnly(last.current)));
       }
     }, 250);
     return () => clearTimeout(t);
