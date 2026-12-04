@@ -16,6 +16,7 @@ import { PdfButton } from "@/components/app/PdfButton";
 import { takrirStats } from "@/lib/takrir";
 import { computeStats, daysSinceFirst, monthly, VAKITLER } from "@/lib/stats";
 import { telHref } from "@/lib/phone";
+import { studentPhotoUrl, uploadStudentPhoto } from "@/lib/student-photo";
 
 export const Route = createFileRoute("/talebe/$name")({
   head: () => ({
@@ -111,6 +112,9 @@ function TalebeDetay() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<(typeof tabs)[number]>("Yoklama");
   const [sheet, setSheet] = useState<null | "edit" | "tutanak">(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
   const found = store.students.find((s) => s.id === raw) ?? store.students.find((s) => s.name === decodeURIComponent(raw));
   const student = found;
   const id = found?.id ?? raw;
@@ -151,6 +155,20 @@ function TalebeDetay() {
     if (t.docId) deleteFile(t.docId);
   };
 
+  const uploadPhoto = async (file: File) => {
+    setPhotoError(null);
+    setPhotoUploading(true);
+    try {
+      const photo = await uploadStudentPhoto(file);
+      store.updateStudent(id, { photo });
+    } catch (error) {
+      console.warn("Fotoğraf yüklenemedi", error);
+      setPhotoError(error instanceof Error && error.message === "Fotoğraf çok büyük" ? error.message : "Fotoğraf yüklenemedi");
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
   const pos = tut.filter((t) => t.positive);
   const neg = tut.filter((t) => !t.positive);
 
@@ -161,16 +179,49 @@ function TalebeDetay() {
       </Link>
 
       <div className="mt-3 rounded-2xl border border-border bg-card p-4 print:hidden">
-        <div className="flex items-center gap-3">
-          <Avatar name={student.name} />
+        <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate font-serif text-2xl font-bold leading-tight">{student.name}</h2>
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void uploadPhoto(file);
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => photoInput.current?.click()}
+              disabled={photoUploading}
+              className="block h-11 w-11 overflow-hidden rounded-full disabled:opacity-70"
+              aria-label={student.photo ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}
+              title={student.photo ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}
+            >
+              {student.photo ? (
+                <img src={studentPhotoUrl(student.photo.storageName)} alt={`${student.name} fotoğrafı`} className="h-11 w-11 rounded-full object-cover" />
+              ) : (
+                <Avatar name={student.name} />
+              )}
+            </button>
+            <h2 className="mt-2 break-words font-serif text-2xl font-bold leading-tight">{student.name}</h2>
             <p className="text-sm text-muted-foreground">
               {[student.age && `${student.age} yaş`, student.group].filter(Boolean).join(" · ")}
             </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+              <button type="button" onClick={() => photoInput.current?.click()} disabled={photoUploading} className="text-primary disabled:opacity-70">
+                {photoUploading ? "Yükleniyor…" : student.photo ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}
+              </button>
+              {student.photo && !photoUploading && (
+                <button type="button" onClick={() => { setPhotoError(null); store.updateStudent(id, { photo: undefined }); }} className="text-destructive">Fotoğrafı kaldır</button>
+              )}
+              {photoError && <span className="text-destructive">{photoError}</span>}
+            </div>
           </div>
-          <button onClick={() => setSheet("edit")} className="rounded-xl border border-border p-2" aria-label="Düzenle"><Pencil className="h-4 w-4" /></button>
-          <button onClick={remove} className="rounded-xl p-2 text-destructive" aria-label="Sil"><Trash2 className="h-4 w-4" /></button>
+          <button onClick={() => setSheet("edit")} className="shrink-0 rounded-xl border border-border p-2" aria-label="Düzenle"><Pencil className="h-4 w-4" /></button>
+          <button onClick={remove} className="shrink-0 rounded-xl p-2 text-destructive" aria-label="Sil"><Trash2 className="h-4 w-4" /></button>
         </div>
         {(student.guardian || student.phone || student.talebePhone || student.city) && (
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-3 text-sm text-muted-foreground">

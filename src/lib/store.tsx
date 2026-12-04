@@ -3,6 +3,7 @@ import { classOf, isGroupId, normalizeStudentForClass, replaceGroup, sliceGroup,
 import { createTakrirDay, removeStudentTakrir, removeTakrirForStudents, setTakrir, setTakrirTopic, type TakrirDay } from "./takrir";
 import type { DevelopmentSummary } from "./development";
 import { MIGRATED_KEY, migrateAttachments, registerRefs, syncAttachments, type FileRef } from "./attachments";
+import type { StudentPhoto } from "./student-photo";
 
 export type Student = {
   id: string;
@@ -19,6 +20,8 @@ export type Student = {
   status: "İyi" | "Orta";
   /** Class the student belongs to; unclassified old records stay in İhzari. */
   sinif?: GroupId | undefined;
+  /** Shared profile photo reference; the image itself stays in external storage. */
+  photo?: StudentPhoto | undefined;
   developmentNotes?: string;
   developmentSummary?: DevelopmentSummary & { createdAt: string; notes: string; history: string };
 };
