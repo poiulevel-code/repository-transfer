@@ -114,6 +114,7 @@ function TalebeDetay() {
   const [sheet, setSheet] = useState<null | "edit" | "tutanak">(null);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [confirmPhotoRemoval, setConfirmPhotoRemoval] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
   const found = store.students.find((s) => s.id === raw) ?? store.students.find((s) => s.name === decodeURIComponent(raw));
   const student = found;
@@ -215,7 +216,14 @@ function TalebeDetay() {
                 {photoUploading ? "Yükleniyor…" : student.photo ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}
               </button>
               {student.photo && !photoUploading && (
-                <button type="button" onClick={() => { setPhotoError(null); store.updateStudent(id, { photo: undefined }); }} className="text-destructive">Fotoğrafı kaldır</button>
+                confirmPhotoRemoval ? (
+                  <>
+                    <button type="button" onClick={() => { setPhotoError(null); store.updateStudent(id, { photo: undefined }); setConfirmPhotoRemoval(false); }} className="text-destructive">Evet, kaldır</button>
+                    <button type="button" onClick={() => setConfirmPhotoRemoval(false)} className="text-muted-foreground">Vazgeç</button>
+                  </>
+                ) : (
+                  <button type="button" onClick={() => setConfirmPhotoRemoval(true)} className="text-destructive">Fotoğrafı kaldır</button>
+                )
               )}
               {photoError && <span className="text-destructive">{photoError}</span>}
             </div>
