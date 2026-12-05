@@ -5,6 +5,8 @@ import { Avatar } from "@/components/app/AppShell";
 import { useStore } from "@/lib/store";
 import { autoLevel, LEVEL_ORDER } from "@/lib/stats";
 import { studentPhotoUrl } from "@/lib/student-photo";
+import { StudentPhotoViewer } from "@/components/app/StudentPhotoViewer";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -20,10 +22,15 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-function StudentListAvatar({ name, storageName }: { name: string; storageName: string | undefined }) {
+function StudentListAvatar({ name, storageName, onOpen }: { name: string; storageName: string | undefined; onOpen: () => void }) {
   const [failed, setFailed] = useState(false);
   if (!storageName || failed) return <Avatar name={name} />;
   return (
+    <Button asChild variant="ghost" className="h-11 w-11 shrink-0 rounded-full p-0 hover:bg-transparent">
+      <span role="button" tabIndex={0} aria-label={`${name} fotoğrafını aç`}
+        onClick={(event) => { event.preventDefault(); event.stopPropagation(); onOpen(); }}
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); onOpen(); } }}
+      >
     <img
       src={studentPhotoUrl(storageName)}
       alt={`${name} fotoğrafı`}
@@ -31,12 +38,15 @@ function StudentListAvatar({ name, storageName }: { name: string; storageName: s
       loading="lazy"
       onError={() => setFailed(true)}
     />
+      </span>
+    </Button>
   );
 }
 
 function Index() {
   const { students, attendance } = useStore();
   const [q, setQ] = useState("");
+  const [viewedPhoto, setViewedPhoto] = useState<{ name: string; storageName: string } | null>(null);
   const levels = new Map(students.map((s) => [s.id, autoLevel(attendance.filter((a) => a.studentId === s.id))]));
   const list = students
     .filter((s) => s.name.toLocaleLowerCase("tr").includes(q.toLocaleLowerCase("tr")))
@@ -70,7 +80,7 @@ function Index() {
             {list.map((s, i) => (
               <Link key={s.id} to="/talebe/$name" params={{ name: s.id }} className="flex items-center gap-4 border-b border-border px-5 py-3 last:border-0">
                 <span className="w-4 text-sm text-muted-foreground">{i + 1}</span>
-                <StudentListAvatar key={s.photo?.storageName ?? "initials"} name={s.name} storageName={s.photo?.storageName} />
+                <StudentListAvatar key={s.photo?.storageName ?? "initials"} name={s.name} storageName={s.photo?.storageName} onOpen={() => { if (s.photo) setViewedPhoto({ name: s.name, storageName: s.photo.storageName }); }} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-serif text-base font-bold">{s.name}</p>
                   <p className="text-sm text-muted-foreground">{s.group || "Talebe"}</p>
@@ -85,6 +95,7 @@ function Index() {
           </div>
         </>
       )}
+      {viewedPhoto && <StudentPhotoViewer {...viewedPhoto} onClose={() => setViewedPhoto(null)} />}
     </>
   );
 }

@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Project rules
+- Student photos use one shared full-screen viewer with a same-page router history entry, so Back dismisses the viewer without leaving the list or profile.
 - Notification opt-in uses the external data client's push_subscribe RPC and a click-registered push-only worker; it must not cache pages or alter app sync.
 - Optional Takrir topics are class-keyed inside each existing day record and saved through the store, so shared sync and per-student results remain unchanged.
 - Tutanak attachments upload through the existing external data client; migration and retries stay in attachments/store, retain local copies on failure, and preserve original upload metadata without changing device exports.

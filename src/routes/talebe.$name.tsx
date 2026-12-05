@@ -17,6 +17,7 @@ import { takrirStats } from "@/lib/takrir";
 import { computeStats, daysSinceFirst, monthly, VAKITLER } from "@/lib/stats";
 import { telHref } from "@/lib/phone";
 import { studentPhotoUrl, uploadStudentPhoto } from "@/lib/student-photo";
+import { StudentPhotoViewer } from "@/components/app/StudentPhotoViewer";
 
 export const Route = createFileRoute("/talebe/$name")({
   head: () => ({
@@ -115,6 +116,7 @@ function TalebeDetay() {
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [confirmPhotoRemoval, setConfirmPhotoRemoval] = useState(false);
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
   const found = store.students.find((s) => s.id === raw) ?? store.students.find((s) => s.name === decodeURIComponent(raw));
   const student = found;
@@ -195,11 +197,11 @@ function TalebeDetay() {
             />
             <button
               type="button"
-              onClick={() => photoInput.current?.click()}
+              onClick={() => { if (student.photo) setPhotoViewerOpen(true); else photoInput.current?.click(); }}
               disabled={photoUploading}
               className="block h-11 w-11 overflow-hidden rounded-full disabled:opacity-70"
-              aria-label={student.photo ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}
-              title={student.photo ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}
+              aria-label={student.photo ? "Fotoğrafı aç" : "Fotoğraf ekle"}
+              title={student.photo ? "Fotoğrafı aç" : "Fotoğraf ekle"}
             >
               {student.photo ? (
                 <img src={studentPhotoUrl(student.photo.storageName)} alt={`${student.name} fotoğrafı`} className="h-11 w-11 rounded-full object-cover" />
@@ -372,6 +374,7 @@ function TalebeDetay() {
       <Sheet open={sheet === "tutanak"} onClose={() => setSheet(null)} title="Yeni Tutanak">
         <TutanakForm onCancel={() => setSheet(null)} onSubmit={(t) => { store.addTutanak({ ...t, studentId: id }); setSheet(null); }} />
       </Sheet>
+      {photoViewerOpen && student.photo && <StudentPhotoViewer storageName={student.photo.storageName} name={student.name} onClose={() => setPhotoViewerOpen(false)} />}
     </>
   );
 }

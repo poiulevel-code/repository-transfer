@@ -27,6 +27,9 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
   --color-background: var(--background);
+  --color-photo-viewer: var(--photo-viewer);
+  --color-photo-viewer-foreground: var(--photo-viewer-foreground);
+  --color-photo-viewer-control: var(--photo-viewer-control);
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
   --color-surface: var(--surface);
@@ -72,6 +75,9 @@
 }
 
 :root {
+  --photo-viewer: oklch(0.12 0 0);
+  --photo-viewer-foreground: oklch(0.98 0 0);
+  --photo-viewer-control: oklch(0.25 0 0);
   --radius: 0.625rem;
   --background: oklch(0.99 0.004 110);
   --brand: oklch(0.45 0.08 160);
@@ -116,6 +122,9 @@
 }
 
 .dark {
+  --photo-viewer: oklch(0.12 0 0);
+  --photo-viewer-foreground: oklch(0.98 0 0);
+  --photo-viewer-control: oklch(0.25 0 0);
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
   --card: oklch(0.208 0.042 265.755);
