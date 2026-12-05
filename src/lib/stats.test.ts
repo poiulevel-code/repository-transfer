@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CELL_LETTER, COLUMNS, cellStatus, computeStats, dayResult, monthly, setCellStatus } from "./stats";
+import { CELL_LETTER, COLUMNS, cellStatus, computeStats, dayResult, missedPrayerDetails, monthly, setCellStatus } from "./stats";
 
 const rows = [
   { id: "1", studentId: "s", date: "2026-10-21", vakitler: [], ders: false, durum: "izinli" as const },
@@ -48,5 +48,22 @@ describe("stats", () => {
   });
   it("monthly percentages", () => {
     expect(monthly(rows)[0]).toMatchObject({ namaz: 40, ders: 33 });
+  });
+  it("lists missed prayers newest first and matches the unchanged total", () => {
+    const details = missedPrayerDetails(rows);
+    expect(details).toEqual([
+      { id: "3", date: "2026-10-23", prayers: ["Sabah", "Öğle", "İkindi", "Yatsı"] },
+      { id: "1", date: "2026-10-21", prayers: ["Sabah", "Öğle", "İkindi", "Akşam", "Yatsı"] },
+    ]);
+    expect(details.reduce((total, day) => total + day.prayers.length, 0)).toBe(computeStats(rows).namazKacirilan);
+  });
+  it("includes sick and permitted prayers but excludes late prayers and lessons", () => {
+    const r = { id: "notes", studentId: "s", date: "2026-12-12", ...setCellStatus(setCellStatus(setCellStatus(empty, "Sabah", "gec"), "Öğle", "hasta"), "İkindi", "izinli") };
+    expect(missedPrayerDetails([r])[0]?.prayers).toEqual(["Öğle", "İkindi", "Akşam", "Yatsı"]);
+    expect(computeStats([r]).namazKacirilan).toBe(4);
+  });
+  it("has no details for zero missed prayers", () => {
+    expect(missedPrayerDetails([])).toEqual([]);
+    expect(missedPrayerDetails(rows.filter((r) => r.id === "2"))).toEqual([]);
   });
 });

@@ -52,6 +52,16 @@ export function setCellStatus(r: Pick<AttendanceRow, "vakitler" | "ders" | "duru
 /** Vakit (or ders) the student came to — on time or late. */
 export const prayedCount = (r: AttendanceRow) => VAKITLER.filter((v) => came(cellStatus(r, v))).length;
 
+/** Details for the existing missed-prayer total, without changing its cell rules. */
+export function missedPrayerDetails(rows: AttendanceRow[]) {
+  return rows.map((r) => ({
+    id: r.id,
+    date: r.date,
+    prayers: VAKITLER.filter((v) => !came(cellStatus(r, v))),
+  })).filter((day) => day.prayers.length > 0)
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
 const hasNote = (r: AttendanceRow, n: CellNote) =>
   r.durumlar ? Object.values(r.durumlar).includes(n) : r.durum === n;
 

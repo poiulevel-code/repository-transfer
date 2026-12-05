@@ -18,6 +18,8 @@ import { computeStats, daysSinceFirst, monthly, VAKITLER } from "@/lib/stats";
 import { telHref } from "@/lib/phone";
 import { studentPhotoUrl, uploadStudentPhoto } from "@/lib/student-photo";
 import { StudentPhotoViewer } from "@/components/app/StudentPhotoViewer";
+import { Button } from "@/components/ui/button";
+import { missedPrayerDetails } from "@/lib/stats";
 
 export const Route = createFileRoute("/talebe/$name")({
   head: () => ({
@@ -112,7 +114,7 @@ function TalebeDetay() {
   const store = useStore();
   const navigate = useNavigate();
   const [tab, setTab] = useState<(typeof tabs)[number]>("Yoklama");
-  const [sheet, setSheet] = useState<null | "edit" | "tutanak">(null);
+  const [sheet, setSheet] = useState<null | "edit" | "tutanak" | "missed-prayers">(null);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [confirmPhotoRemoval, setConfirmPhotoRemoval] = useState(false);
@@ -265,8 +267,15 @@ function TalebeDetay() {
               { l: "Takrir Vermedi (gün)", v: tk.vermedi, c: "text-destructive" },
             ].map((s) => (
               <div key={s.l} className="rounded-2xl bg-surface py-3">
-                <p className={`font-serif text-2xl font-bold ${s.c}`}>{s.v}</p>
-                <p className="text-xs text-muted-foreground">{s.l}</p>
+                {s.l === "Katılmadığı Namaz" ? (
+                  <Button variant="ghost" disabled={s.v === 0} onClick={() => setSheet("missed-prayers")} className="block h-auto w-full whitespace-normal rounded-none p-0 text-center font-normal hover:bg-transparent disabled:opacity-100">
+                    <span className={`block font-serif text-2xl font-bold ${s.c}`}>{s.v}</span>
+                    <span className="block text-xs text-muted-foreground">{s.l}</span>
+                  </Button>
+                ) : <>
+                  <p className={`font-serif text-2xl font-bold ${s.c}`}>{s.v}</p>
+                  <p className="text-xs text-muted-foreground">{s.l}</p>
+                </>}
               </div>
             ))}
           </div>
@@ -354,9 +363,17 @@ function TalebeDetay() {
                 { icon: CalendarOff, v: st.hastaVakit, l: "Hasta Vakit", c: "text-info" },
               ].map((s) => (
                 <div key={s.l}>
-                  <s.icon className={`mx-auto h-7 w-7 ${s.c}`} />
-                  <p className="mt-1 font-serif text-2xl font-bold">{s.v}</p>
-                  <p className="text-xs text-muted-foreground">{s.l}</p>
+                  {s.l === "Katılmadığı Namaz" ? (
+                    <Button variant="ghost" disabled={s.v === 0} onClick={() => setSheet("missed-prayers")} className="block h-auto w-full whitespace-normal rounded-none p-0 text-center font-normal hover:bg-transparent disabled:opacity-100 [&_svg]:size-7">
+                      <s.icon className={`mx-auto h-7 w-7 ${s.c}`} />
+                      <span className="mt-1 block font-serif text-2xl font-bold">{s.v}</span>
+                      <span className="block text-xs text-muted-foreground">{s.l}</span>
+                    </Button>
+                  ) : <>
+                    <s.icon className={`mx-auto h-7 w-7 ${s.c}`} />
+                    <p className="mt-1 font-serif text-2xl font-bold">{s.v}</p>
+                    <p className="text-xs text-muted-foreground">{s.l}</p>
+                  </>}
                 </div>
               ))}
             </div>
@@ -370,6 +387,16 @@ function TalebeDetay() {
 
       <Sheet open={sheet === "edit"} onClose={() => setSheet(null)} title="Talebeyi Düzenle">
         <StudentForm initial={student} onSubmit={(s) => { store.updateStudent(id, s); setSheet(null); }} />
+      </Sheet>
+      <Sheet open={sheet === "missed-prayers"} onClose={() => setSheet(null)} title="Katılmadığı Namaz">
+        <ul className="max-h-[65vh] overflow-y-auto divide-y divide-border">
+          {missedPrayerDetails(rows).map((day) => (
+            <li key={day.id} className="py-3">
+              <p className="text-sm font-semibold">{new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long" }).format(new Date(`${day.date}T12:00:00`))}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{day.prayers.join(", ")}</p>
+            </li>
+          ))}
+        </ul>
       </Sheet>
       <Sheet open={sheet === "tutanak"} onClose={() => setSheet(null)} title="Yeni Tutanak">
         <TutanakForm onCancel={() => setSheet(null)} onSubmit={(t) => { store.addTutanak({ ...t, studentId: id }); setSheet(null); }} />
